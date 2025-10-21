@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EEME30001 · Real-Time Waveform/Spectrum · Naim Dahnoun · Yuewen Xu</title>
+  <!-- Plotly CDN -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root { --bg:#0f172a; --panel:#111827; --text:#e5e7eb; --muted:#94a3b8; --accent:#22d3ee; }
+    html, body { height:100%; }
+    body {
+      margin:0; background:var(--bg); color:var(--text); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+    .wrap { max-width:1100px; margin:0 auto; padding:18px; }
+    .title { font-size:20px; font-weight:700; letter-spacing:0.2px; display:flex; align-items:center; gap:10px; }
+    .title small { color:var(--muted); font-weight:500; }
+    .bar {
+      margin-top:14px; background:linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02));
+      border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px 14px;
+      display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    label { color:var(--muted); font-size:14px; }
+    select, button, input[type="number"] {
+      background:#0b1324; color:var(--text); border:1px solid rgba(255,255,255,0.12);
+      border-radius:10px; padding:8px 10px; font-size:14px;
+    }
+    button.primary { background:linear-gradient(180deg,#0ea5e9,#06b6d4); border:none; color:white; font-weight:600; }
+    button.trigger { background:linear-gradient(180deg,#f43f5e,#e11d48); border:none; color:white; font-weight:600; }
+    button.trigger.active { background:linear-gradient(180deg,#10b981,#059669); }
+    button:disabled { opacity:.6; cursor:not-allowed; }
+    .grid { margin-top:16px; display:grid; grid-template-columns:1fr; gap:16px; }
+    @media (min-width: 900px) { .grid { grid-template-columns:1fr 1fr; } }
+    .card {
+      background:linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02));
+      border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:10px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .meta { margin-top:8px; font-size:12px; color:var(--muted); }
+    .footer { margin-top:16px; color:var(--muted); font-size:12px; }
+    .warn { color:#fca5a5; }
+    .trigger-info { color:#22d3ee; font-weight:600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">🎤 EEME30001 · Real-Time Waveform/Spectrum
+      <small> UoB · 2025 TB-1 · Naim Dahnoun · Yuewen Xu</small>
+    </div>
+
+    <div class="bar">
+      <label>Time Window:</label>
+      <select id="windowSel">
+        <option value="0.001">1 ms</option>
+        <option value="0.002">2 ms</option>
+        <option value="0.005" selected>5 ms</option>
+        <option value="0.010">10 ms</option>
+        <option value="0.020">20 ms</option>
+        <option value="0.050">50 ms</option>
+        <option value="0.100">100 ms</option>
+        <option value="0.200">200 ms</option>
+        <option value="0.500">500 ms</option>
+        <option value="1.0">1 s</option>
+        <option value="2.0">2 s</option>
+        <option value="5.0">5 s</option>
+      </select>
+      <label>Y Scale:</label>
+      <select id="yScaleSel">
+        <option value="auto">Auto</option>
+        <option value="0.25" selected>±0.25</option>
+        <option value="0.5">±0.5</option>
+        <option value="1">±1</option>
+        <option value="2">±2</option>
+        <option value="5">±5</option>
+      </select>
+      <button id="btnStart" class="primary">Start</button>
+      <button id="btnPause" disabled>Pause</button>
+      <button id="btnStop" disabled>Stop</button>
+      <span id="status" class="meta">Not Started</span>
+    </div>
+
+    <div class="bar">
+      <button id="btnTrigger" class="trigger" disabled>Trigger: OFF</button>
+      <label>Mode:</label>
+      <select id="triggerMode" disabled>
+        <option value="auto">Auto</option>
+        <option value="rising" selected>Rising Edge</option>
+        <option value="falling">Falling Edge</option>
+      </select>
+      <label>Level:</label>
+      <input id="triggerLevel" type="number" step="0.01" value="0" style="width:80px;" disabled>
+      <label>Position:</label>
+      <select id="triggerPos" disabled>
+        <option value="0.1" selected>10%</option>
+        <option value="0.2">20%</option>
+        <option value="0.3">30%</option>
+        <option value="0.5">50%</option>
+      </select>
+      <span id="triggerStatus" class="meta trigger-info"></span>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div id="timePlot" style="width:100%;height:360px"></div>
+      </div>
+      <div class="card">
+        <div id="freqPlot" style="width:100%;height:360px"></div>
+      </div>
+    </div>
+
+    <div class="footer">
+      For measuring PWM via headphone/line cable to a board: use AC coupling and attenuation to protect your audio input.
+    </div>
+
+    <div class="meta" id="info"></div>
+  </div>
+
+<script>
+  // ===== State =====
+  let audioCtx, analyser, micSource, mediaStream;
+  let running = false;
+  let paused = false;
+  let rafId = null;
+  let sampleRate = 48000;
+  let ring = new Float32Array(48000 * 0.5); // Large buffer (500ms)
+  let writePtr = 0, filled = false;
+
+  let yScaleMode = 'manual';
+  let yScaleValue = 0.25;
+
+  // Trigger state
+  let triggerEnabled = false;
+  let triggerLevel = 0;
+  let triggerMode = 'rising';          // default to Rising Edge
+  let triggerPosition = 0.1;           // Trigger point at 20% of display window
+  let displayWindowSamples = Math.floor(0.005 * 48000); // Display window size
+  let lastDisplayBuffer = null;        // Store last valid triggered buffer
+  let triggerTimeout = 0.1;            // 100ms timeout for re-trigger (kept for safety)
+  let lastTriggerSearch = 0;
+
+  const targetFPS = 30;
+  let lastFrameTime = 0;
+
+  // ===== Stabilizer state =====
+  let lastIdxExact = null;      // last precise trigger position (float index)
+  let periodGuess = null;       // estimated period in samples
+  let lastStartIdx = null;      // last integer window start index
+  let startIdxHistory = [];     // history for median filtering of start index
+  const START_MEDIAN_LEN = 5;   // median window length
+  const MAX_ALIGN_SHIFT = 8;    // max samples to shift by xcorr alignment
+
+  // Hysteresis and slope for stable crossing
+  let trigHyst = 0.02;   // amplitude hysteresis around trigger level
+  let minSlope = 0.01;   // minimum slope (ampl/sample)
+
+  function setWindowSec(sec){
+    displayWindowSamples = Math.max(64, Math.floor(sec * sampleRate));
+    // Keep large ring buffer for searching
+    const minRingSize = Math.max(displayWindowSamples * 3, Math.floor(0.5 * sampleRate));
+    if (ring.length < minRingSize) {
+      const old = getOrderedBuffer();
+      ring = new Float32Array(minRingSize);
+      const keep = old.slice(Math.max(0, old.length - minRingSize));
+      ring.set(keep, minRingSize - keep.length);
+      writePtr = keep.length;
+      filled = (keep.length === minRingSize);
+    }
+  }
+
+  function writeRing(data){
+    const N = ring.length;
+    let n = data.length;
+    let end = writePtr + n;
+    if(end < N){
+      ring.set(data, writePtr);
+      writePtr = end;
+    } else {
+      const part1 = N - writePtr;
+      ring.set(data.subarray(0, part1), writePtr);
+      ring.set(data.subarray(part1), 0);
+      writePtr = end % N; filled = true;
+    }
+  }
+
+  function getOrderedBuffer(){
+    const N = ring.length;
+    if(!filled){ return ring.slice(0, writePtr); }
+    const out = new Float32Array(N);
+    out.set(ring.subarray(writePtr));
+    out.set(ring.subarray(0, writePtr), N - writePtr);
+    return out;
+  }
+
+  // ===== Light filtering for trigger detection =====
+  function removeMean(x){
+    let s=0; for(let i=0;i<x.length;i++) s+=x[i];
+    const m = s / x.length;
+    const y = new Float32Array(x.length);
+    for(let i=0;i<x.length;i++) y[i] = x[i] - m;
+    return y;
+  }
+  function movingAvg(x, span=5){
+    if (span<=1) return x;
+    const y = new Float32Array(x.length);
+    const k = Math.floor(span/2);
+    for(let i=0;i<x.length;i++){
+      const a = Math.max(0, i-k);
+      const b = Math.min(x.length-1, i+k);
+      let s=0; for(let j=a;j<=b;j++) s+=x[j];
+      y[i] = s / (b-a+1);
+    }
+    return y;
+  }
+
+  // ===== Period estimation (coarse) =====
+  function estimatePeriodZeroCross(buf){
+    if (!buf || buf.length < 4) return null;
+    let prev = Math.sign(buf[0]); let lastZ = null; const ps = [];
+    for(let i=1;i<buf.length;i++){
+      const s = Math.sign(buf[i]);
+      if (prev < 0 && s >= 0){ if (lastZ!==null) ps.push(i-lastZ); lastZ = i; }
+      prev = s;
+    }
+    if (ps.length === 0) return null;
+    ps.sort((a,b)=>a-b);
+    const q1 = ps[Math.floor(ps.length*0.25)];
+    const q3 = ps[Math.floor(ps.length*0.75)];
+    const mid = ps.filter(p=>p>=q1 && p<=q3);
+    const avg = mid.reduce((a,b)=>a+b,0)/mid.length;
+    return avg;
+  }
+
+  // ===== Trigger Logic =====
+  function findTriggerPoint(data) {
+    if (!triggerEnabled || triggerMode === 'auto') return null;
+
+    // optional: mild re-trigger timeout (kept)
+    const now = performance.now() / 1000;
+    if (now - lastTriggerSearch < triggerTimeout) return null;
+
+    const pre = Math.floor(displayWindowSamples * triggerPosition);
+
+    // base search window
+    let searchStart = pre + 1;
+    let searchEnd   = data.length - (displayWindowSamples - pre);
+    if (searchEnd <= searchStart) return null;
+
+    // lock to expected phase using periodGuess
+    if (lastIdxExact && periodGuess){
+      const expect = lastIdxExact + periodGuess;
+      const tol = Math.max(8, Math.floor(0.2*periodGuess)); // ±20%
+      searchStart = Math.max(searchStart, Math.floor(expect - tol));
+      searchEnd   = Math.min(searchEnd,   Math.ceil(expect  + tol));
+      if (searchEnd <= searchStart){
+        searchStart = pre + 1;
+        searchEnd   = data.length - (displayWindowSamples - pre);
+      }
+    }
+
+    const levelUp = triggerLevel + trigHyst, levelDn = triggerLevel - trigHyst;
+    for (let i=searchStart; i<searchEnd; i++){
+      const p = data[i-1], c = data[i];
+
+      let crossed = false;
+      if (triggerMode === 'rising'){
+        crossed = (p < levelDn) && (c >= levelUp) && ((c - p) >= minSlope);
+      } else { // falling
+        crossed = (p > levelUp) && (c <= levelDn) && ((p - c) >= minSlope);
+      }
+      if (crossed){
+        const frac = (triggerLevel - p) / (c - p);      // 0..1
+        const idxExact = (i - 1) + Math.min(Math.max(frac, 0), 1);
+        lastTriggerSearch = now;
+        return idxExact; // float index
+      }
+    }
+    return null;
+  }
+
+  function bestShiftByXcorr(a, b, maxShift=MAX_ALIGN_SHIFT){
+    // compute integer shift in [-maxShift, maxShift] maximizing dot product
+    let bestShift = 0, bestScore = -1e9;
+    const n = Math.min(a.length, b.length);
+    for(let sh=-maxShift; sh<=maxShift; sh++){
+      let s=0; let cnt=0;
+      let i0 = Math.max(0, -sh), j0 = Math.max(0, sh);
+      const m = Math.min(n - i0, n - j0);
+      for(let k=0;k<m;k++){
+        const ai = a[i0+k], bj = b[j0+k];
+        s += ai * bj;
+        cnt++;
+      }
+      if (cnt>0 && s>bestScore) { bestScore=s; bestShift=sh; }
+    }
+    return {shift: bestShift, score: bestScore};
+  }
+
+  function getTriggeredBuffer() {
+    const full = getOrderedBuffer();
+
+    // Auto/disabled trigger: show latest
+    if (!triggerEnabled || triggerMode === 'auto') {
+      const latest = full.slice(-displayWindowSamples);
+      lastDisplayBuffer = latest;
+      lastStartIdx = full.length - displayWindowSamples;
+      return latest;
+    }
+
+    // Not enough data yet
+    if (full.length < displayWindowSamples) {
+      return lastDisplayBuffer || full;
+    }
+
+    // build trigger-detection signal (detrend + light LPF)
+    const fullLP = movingAvg(removeMean(full), 5);
+
+    // (re)estimate period if missing
+    if (!periodGuess) {
+      const est = estimatePeriodZeroCross(fullLP.slice(-displayWindowSamples*2));
+      if (est) periodGuess = est;
+    }
+
+    // precise floating trigger position
+    const trigPos = findTriggerPoint(fullLP);
+
+    if (trigPos !== null) {
+      const pre = Math.floor(displayWindowSamples * triggerPosition);
+      const startExact = trigPos - pre;
+
+      // median-stabilize integer start index
+      let startIdx = Math.max(0, Math.round(startExact));
+      startIdxHistory.push(startIdx);
+      if (startIdxHistory.length > START_MEDIAN_LEN) startIdxHistory.shift();
+      const sorted = [...startIdxHistory].sort((a,b)=>a-b);
+      const med = sorted[Math.floor(sorted.length/2)];
+      startIdx = med;
+
+      let endIdx = startIdx + displayWindowSamples;
+      if (endIdx > full.length) {
+        startIdx = Math.max(0, full.length - displayWindowSamples);
+        endIdx = full.length;
+      }
+
+      let win = full.slice(startIdx, endIdx);
+
+      // frame-to-frame xcorr alignment (tiny ±shift)
+      if (lastDisplayBuffer && lastDisplayBuffer.length === win.length){
+        const {shift} = bestShiftByXcorr(lastDisplayBuffer, win, MAX_ALIGN_SHIFT);
+        if (shift !== 0){
+          let s2 = startIdx + shift;
+          s2 = Math.max(0, Math.min(s2, full.length - displayWindowSamples));
+          win = full.slice(s2, s2 + displayWindowSamples);
+          startIdx = s2;
+        }
+      }
+
+      lastDisplayBuffer = win;
+      lastStartIdx = startIdx;
+      lastIdxExact = trigPos;
+
+      // smooth-update periodGuess from a local region around this window
+      const pg = estimatePeriodZeroCross(fullLP.slice(Math.max(0, startIdx - displayWindowSamples), Math.min(fullLP.length, startIdx + 2*displayWindowSamples)));
+      if (pg){
+        if (!periodGuess) periodGuess = pg;
+        else periodGuess = 0.8*periodGuess + 0.2*pg; // EMA smoothing
+      }
+      return win;
+    }
+
+    // no trigger found -> reuse last stable buffer if available
+    if (lastDisplayBuffer && lastDisplayBuffer.length === displayWindowSamples){
+      return lastDisplayBuffer;
+    }
+
+    // fallback: latest window
+    const latest = full.slice(-displayWindowSamples);
+    lastDisplayBuffer = latest;
+    lastStartIdx = full.length - displayWindowSamples;
+    return latest;
+  }
+
+  // ===== Plot setup =====
+  function initPlots(){
+    const timeLayout = {
+      margin:{l:50,r:15,t:20,b:40}, paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+      xaxis:{ title:'Time (s)', zeroline:false, gridcolor:'rgba(255,255,255,0.1)' },
+      yaxis:{ title:'Amplitude', zeroline:false, gridcolor:'rgba(255,255,255,0.1)', autorange:true },
+      shapes: []
+    };
+    const freqLayout = {
+      margin:{l:60,r:15,t:20,b:40}, paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+      xaxis:{ title:'Frequency (Hz)', zeroline:false, gridcolor:'rgba(255,255,255,0.1)' },
+      yaxis:{ title:'Magnitude (dB)', zeroline:false, gridcolor:'rgba(255,255,255,0.1)' },
+    };
+
+    Plotly.newPlot('timePlot', [{x:[0,1], y:[0,0], mode:'lines', line:{color:'#22d3ee'}}], timeLayout, {displayModeBar:false});
+    Plotly.newPlot('freqPlot', [{x:[0,1], y:[0,0], mode:'lines', line:{color:'#a78bfa'}}], freqLayout, {displayModeBar:false});
+  }
+
+  function ensurePlotsReady(){
+    if(window.Plotly){ initPlots(); return; }
+    window.addEventListener('load', ()=>{ initPlots(); });
+  }
+
+  ensurePlotsReady();
+
+  function updateTriggerLine() {
+    const shapes = [];
+
+    if (triggerEnabled) {
+      // Horizontal trigger level line
+      shapes.push({
+        type: 'line',
+        x0: -1000, x1: 1000,
+        y0: triggerLevel, y1: triggerLevel,
+        line: {
+          color: triggerMode === 'auto' ? '#94a3b8' : '#ef4444',
+          width: 2,
+          dash: triggerMode === 'auto' ? 'dash' : 'solid'
+        }
+      });
+
+      // Vertical line showing trigger position in window
+      if (triggerMode !== 'auto') {
+        const triggerTimePos = -(1 - triggerPosition) * (displayWindowSamples / sampleRate);
+        shapes.push({
+          type: 'line',
+          x0: triggerTimePos, x1: triggerTimePos,
+          y0: -1000, y1: 1000,
+          line: {
+            color: '#10b981',
+            width: 1,
+            dash: 'dot'
+          }
+        });
+      }
+    }
+
+    Plotly.relayout('timePlot', {shapes: shapes});
+  }
+
+  function applyYScale(){
+    if (yScaleMode === 'auto') {
+      Plotly.relayout('timePlot', {'yaxis.autorange': true});
+    } else {
+      Plotly.relayout('timePlot', {'yaxis.autorange': false, 'yaxis.range': [-yScaleValue, yScaleValue]});
+    }
+    updateTriggerLine();
+  }
+
+  function updateTimePlot(){
+    const y = getTriggeredBuffer();
+    const len = y.length;
+    if(len < 2) return;
+
+    // Create time axis starting from negative (past) to 0 (now)
+    const x = new Float32Array(len);
+    for(let i=0;i<len;i++){ x[i] = (i-len)/sampleRate; }
+
+    Plotly.update('timePlot', {x:[Array.from(x)], y:[Array.from(y)]});
+    const sec = len / sampleRate;
+    Plotly.relayout('timePlot', {'xaxis.range':[ -sec, 0 ]});
+    applyYScale();
+  }
+
+  function updateFreqPlot(){
+    if(!analyser) return;
+    const buf = new Float32Array(analyser.frequencyBinCount);
+    analyser.getFloatFrequencyData(buf);
+
+    const nyquist = sampleRate / 2;
+    const freqs = new Float32Array(buf.length);
+    const step = nyquist / (buf.length - 1);
+    for(let i=0;i<freqs.length;i++) freqs[i] = i*step;
+
+    const limitHz = Math.min(nyquist, 5000);
+    let limitIdx = Math.min(buf.length, Math.floor(limitHz/step));
+    if(limitIdx < 8) limitIdx = buf.length;
+
+    Plotly.update('freqPlot', {
+      x:[Array.from(freqs.slice(0, limitIdx))],
+      y:[Array.from(buf.slice(0, limitIdx))]
+    });
+    Plotly.relayout('freqPlot', {'xaxis.range':[0, limitHz]});
+  }
+
+  function updateTriggerStatus() {
+    const el = document.getElementById('triggerStatus');
+    if (!triggerEnabled) {
+      el.textContent = '';
+      return;
+    }
+
+    const modeStr = triggerMode === 'auto' ? 'Auto' :
+                    triggerMode === 'rising' ? '↗ Rising' : '↘ Falling';
+    const posStr = `${(triggerPosition * 100).toFixed(0)}%`;
+    el.textContent = `${modeStr} @ ${Number(triggerLevel).toFixed(3)} | Pos: ${posStr}`;
+  }
+
+  // ===== Audio pipeline =====
+  async function start(){
+    if(running) return;
+    try{
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio:{
+          echoCancellation:false,
+          noiseSuppression:false,
+          autoGainControl:false,
+          channelCount:1
+        }
+      });
+
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      await audioCtx.resume();
+      sampleRate = audioCtx.sampleRate;
+
+      const winSec = parseFloat(document.getElementById('windowSel').value);
+      setWindowSec(winSec);
+
+      micSource = audioCtx.createMediaStreamSource(mediaStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 16384;
+      analyser.smoothingTimeConstant = 0.6; // affects spectrum only
+
+      const proc = audioCtx.createScriptProcessor ? audioCtx.createScriptProcessor(256, 1, 1) : null;
+
+      if(proc){
+        micSource.connect(proc);
+        proc.connect(audioCtx.destination);
+        micSource.connect(analyser);
+        proc.onaudioprocess = (ev)=>{
+          if (paused) return;
+          const ch = ev.inputBuffer.getChannelData(0);
+          writeRing(new Float32Array(ch));
+        };
+      } else {
+        micSource.connect(analyser);
+        setInterval(()=>{
+          if (!running || paused) return;
+          const td = new Float32Array(analyser.fftSize);
+          if(analyser.getFloatTimeDomainData){
+            analyser.getFloatTimeDomainData(td);
+          }else{
+            const u8 = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(u8);
+            for(let i=0;i<u8.length;i++) td[i] = (u8[i]-128)/128;
+          }
+          writeRing(td);
+        }, 16);
+      }
+
+      running = true;
+      paused = false;
+      lastDisplayBuffer = null;
+      lastIdxExact = null;
+      lastStartIdx = null;
+      startIdxHistory = [];
+      periodGuess = null;
+      document.getElementById('btnStart').disabled = true;
+      document.getElementById('btnPause').disabled = false;
+      document.getElementById('btnStop').disabled = false;
+      document.getElementById('btnTrigger').disabled = false;
+      document.getElementById('btnPause').textContent = 'Pause';
+      setStatus(`Sample Rate: ${sampleRate} Hz | FFT: ${analyser.fftSize} | Window: ${displayWindowSamples/sampleRate}s`);
+
+      const loop = (ts)=>{
+        if(!running) return;
+        if(!paused){
+          if(!lastFrameTime || ts - lastFrameTime >= (1000/targetFPS)){
+            updateTimePlot();
+            updateFreqPlot();
+            lastFrameTime = ts;
+          }
+        }
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+    }catch(err){
+      setStatus('Microphone access failed: ' + err.message, true);
+      console.error(err);
+    }
+  }
+
+  function stop(){
+    running = false;
+    paused = false;
+    lastDisplayBuffer = null;
+    try{ if(mediaStream){ mediaStream.getTracks().forEach(t=>t.stop()); } }catch{}
+    try{ if(audioCtx){ audioCtx.close(); } }catch{}
+    mediaStream = null; audioCtx = null; analyser = null; micSource = null;
+    if (rafId) cancelAnimationFrame(rafId);
+    document.getElementById('btnStart').disabled = false;
+    document.getElementById('btnPause').disabled = true;
+    document.getElementById('btnTrigger').disabled = true;
+    document.getElementById('triggerMode').disabled = true;
+    document.getElementById('triggerLevel').disabled = true;
+    document.getElementById('triggerPos').disabled = true;
+    document.getElementById('btnPause').textContent = 'Pause';
+    document.getElementById('btnStop').disabled = true;
+    setStatus('Stopped');
+  }
+
+  function setStatus(msg, warn=false){
+    const el = document.getElementById('status');
+    el.textContent = msg; el.className = 'meta' + (warn? ' warn':'' );
+    document.getElementById('info').textContent = msg;
+  }
+
+  // ===== UI wires =====
+  document.getElementById('btnStart').addEventListener('click', start);
+  document.getElementById('btnStop').addEventListener('click', stop);
+
+  document.getElementById('windowSel').addEventListener('change', (e)=>{
+    const sec = parseFloat(e.target.value);
+    setWindowSec(sec);
+    if(running && !paused) setStatus(`Sample Rate: ${sampleRate} Hz | FFT: ${analyser?analyser.fftSize:'-'} | Window: ${sec}s`);
+  });
+
+  document.getElementById('yScaleSel').addEventListener('change', (e)=>{
+    const v = e.target.value;
+    if (v === 'auto') {
+      yScaleMode = 'auto';
+    } else {
+      yScaleMode = 'manual';
+      yScaleValue = parseFloat(v);
+    }
+    applyYScale();
+  });
+
+  document.getElementById('btnPause').addEventListener('click', ()=>{
+    if(!running) return;
+    paused = !paused;
+    const b = document.getElementById('btnPause');
+    b.textContent = paused ? 'Resume' : 'Pause';
+    setStatus(paused ? 'Paused' : `Sample Rate: ${sampleRate} Hz | FFT: ${analyser?analyser.fftSize:'-'} | Window: ${displayWindowSamples/sampleRate}s`);
+  });
+
+  document.getElementById('btnTrigger').addEventListener('click', ()=>{
+    if(!running) return;
+    triggerEnabled = !triggerEnabled;
+    const btn = document.getElementById('btnTrigger');
+
+    btn.textContent = triggerEnabled ? 'Trigger: ON' : 'Trigger: OFF';
+    btn.className = triggerEnabled ? 'trigger active' : 'trigger';
+    document.getElementById('triggerMode').disabled = !triggerEnabled;
+    document.getElementById('triggerLevel').disabled = !triggerEnabled;
+    document.getElementById('triggerPos').disabled = !triggerEnabled;
+
+    // Ensure default UI and logic start from Rising when first enabled
+    if (triggerEnabled && (triggerMode !== 'rising')) {
+      triggerMode = 'rising';
+      document.getElementById('triggerMode').value = 'rising';
+    }
+
+    if (!triggerEnabled) {
+      lastDisplayBuffer = null;
+      lastIdxExact = null;
+      lastStartIdx = null;
+      startIdxHistory = [];
+      periodGuess = null;
+    }
+
+    updateTriggerLine();
+    updateTriggerStatus();
+  });
+
+  document.getElementById('triggerMode').addEventListener('change', (e)=>{
+    triggerMode = e.target.value;
+    lastDisplayBuffer = null;
+    lastIdxExact = null;
+    startIdxHistory = [];
+    updateTriggerLine();
+    updateTriggerStatus();
+  });
+
+  document.getElementById('triggerLevel').addEventListener('input', (e)=>{
+    triggerLevel = parseFloat(e.target.value) || 0;
+    updateTriggerLine();
+    updateTriggerStatus();
+  });
+
+  document.getElementById('triggerPos').addEventListener('change', (e)=>{
+    triggerPosition = parseFloat(e.target.value);
+    lastDisplayBuffer = null;
+    lastIdxExact = null;
+    startIdxHistory = [];
+    updateTriggerLine();
+    updateTriggerStatus();
+  });
+
+  window.addEventListener('keydown', (ev)=>{
+    if(ev.code === 'Space'){
+      if(running){ ev.preventDefault(); document.getElementById('btnPause').click(); }
+    }
+  });
+</script>
+</body>
+</html>
